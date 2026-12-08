@@ -1,4 +1,22 @@
-# PartiGo
+<p align="center"><img src="docs/logo.svg" width="112" height="112" alt="PartiGo logo"></p>
+
+<h1 align="center">PartiGo</h1>
+
+<p align="center"><strong>Self-hosted event RSVPs, automatic waitlists and potluck sign-ups. One Go binary, one SQLite file.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/aarush-ships/partigo/actions/workflows/release.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/aarush-ships/partigo/release.yml?branch=main&color=1D4ED8&style=flat-square&label=build"></a>
+  <a href="https://github.com/aarush-ships/partigo/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/aarush-ships/partigo?color=1D4ED8&style=flat-square&label=release"></a>
+  <a href="https://go.dev/"><img alt="Go" src="https://img.shields.io/badge/go-single%20binary-1D4ED8?style=flat-square"></a>
+  <a href="#features"><img alt="SQLite" src="https://img.shields.io/badge/database-SQLite-1D4ED8?style=flat-square"></a>
+  <a href="#quick-start"><img alt="Docker" src="https://img.shields.io/badge/docker-ready-1D4ED8?style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1D4ED8?style=flat-square"></a>
+  <a href="https://github.com/aarush-ships/partigo/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/aarush-ships/partigo?color=1D4ED8&style=flat-square"></a>
+</p>
+
+<p align="center"><a href="#quick-start">Quick start</a> · <a href="#features">Features</a> · <a href="https://github.com/aarush-ships/partigo/releases/latest">Download</a></p>
+
+---
 
 Single-binary, self-hosted **Event RSVP, Potluck & Party Invite Hub** written in Go + embedded pure-Go SQLite (`modernc.org/sqlite`).
 
