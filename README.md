@@ -11,7 +11,6 @@
   <a href="#features"><img alt="SQLite" src="https://img.shields.io/badge/database-SQLite-1D4ED8?style=flat-square"></a>
   <a href="#quick-start"><img alt="Docker" src="https://img.shields.io/badge/docker-ready-1D4ED8?style=flat-square"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-1D4ED8?style=flat-square"></a>
-  <a href="https://github.com/aarush-ships/partigo/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/aarush-ships/partigo?color=1D4ED8&style=flat-square"></a>
 </p>
 
 <p align="center"><a href="#quick-start">Quick start</a> · <a href="#features">Features</a> · <a href="https://github.com/aarush-ships/partigo/releases/latest">Download</a></p>
