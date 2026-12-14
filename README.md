@@ -37,7 +37,7 @@ docker run -p 8080:8080 -v partigo-data:/data partigo
 
 ## Features
 
-- **Zero Guest Accounts:** Guests edit RSVPs via browser-stored `edit_token`; hosts manage events via a secret `?host=<token>` URL.
+- **Zero Guest Accounts:** Guests edit RSVPs via browser-stored `edit_token`; hosts manage events via a secret `#host=<token>` link. The token sits in the URL fragment, which browsers never send to the server, and the API only accepts it in the `X-Host-Token` header. Old `?host=` links are moved into the fragment automatically.
 - **Automatic Waitlist:** Capacity limits include `+1` headcounts; if a confirmed guest cancels, the next waitlisted party that fits is promoted automatically.
 - **Potluck Claim Sheet:** Atomic claim/unclaim prevents double-claiming dishes.
 - **Guest Wall & `.ics` Export:** Built-in comment wall and RFC 5545 `.ics` download.
@@ -56,3 +56,7 @@ MIT
 </p>
 
 <p align="center"><sub><strong>Developer tools:</strong> <a href="https://github.com/aarush-ships/mcpfort">MCP Fort</a> · <a href="https://github.com/aarush-ships/branchaudit">BranchAudit</a> · <a href="https://github.com/aarush-ships/jlc-lint">jlc-lint</a><br><strong>Android apps:</strong> <a href="https://github.com/aarush-ships/monoalarm">MonoAlarm</a> · <a href="https://github.com/aarush-ships/monofocus">MonoFocus</a> · <a href="https://github.com/aarush-ships/MonoSpend">MonoSpend</a> · <a href="https://github.com/aarush-ships/shrinkjet">ShrinkJet</a> · <a href="https://github.com/aarush-ships/SplitSheet">SplitSheet</a></sub></p>
+
+## Rate limiting
+
+State-changing API calls are limited to 60 per minute per client IP. If PartiGo runs behind a reverse proxy that sets `X-Forwarded-For`, start it with `PARTIGO_TRUST_PROXY=1` so the limit applies per visitor instead of to the proxy.

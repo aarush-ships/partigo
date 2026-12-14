@@ -37,12 +37,30 @@ func decodeJSON(r *http.Request, dst any) error {
 	return nil
 }
 
+// hostTokenFrom reads the host secret from the X-Host-Token header only.
+// It is deliberately not accepted as a query parameter: URLs end up in server
+// and proxy logs, browser history and Referer headers.
 func hostTokenFrom(r *http.Request) string {
-	if tok := strings.TrimSpace(r.Header.Get("X-Host-Token")); tok != "" {
-		return tok
-	}
-	return strings.TrimSpace(r.URL.Query().Get("host"))
+	return strings.TrimSpace(r.Header.Get("X-Host-Token"))
 }
+
+const (
+	maxPlusOnes = 10
+	maxCapacity = 10000
+)
+
+func clampPlusOnes(n int) int {
+	if n < 0 {
+		return 0
+	}
+	if n > maxPlusOnes {
+		return maxPlusOnes
+	}
+	return n
+}
+
+// validCapacity reports whether c is an allowed capacity (0 means unlimited).
+func validCapacity(c int) bool { return c >= 0 && c <= maxCapacity }
 
 func validTheme(t string) string {
 	switch strings.ToLower(strings.TrimSpace(t)) {
@@ -80,6 +98,10 @@ func (a *api) createEvent(w http.ResponseWriter, r *http.Request) {
 	if body.Capacity < 0 {
 		body.Capacity = 0
 	}
+	if !validCapacity(body.Capacity) {
+		writeErr(w, http.StatusBadRequest, "capacity must be between 0 and 10000")
+		return
+	}
 	allowPlus := true
 	if body.AllowPlusOnes != nil {
 		allowPlus = *body.AllowPlusOnes
@@ -110,7 +132,8 @@ func (a *api) createEvent(w http.ResponseWriter, r *http.Request) {
 		"event":      ev,
 		"host_token": ev.HostToken,
 		"share_url":  "/e/" + ev.Slug,
-		"host_url":   "/e/" + ev.Slug + "?host=" + ev.HostToken,
+		// The token goes in the fragment, which browsers never send to the server.
+		"host_url": "/e/" + ev.Slug + "#host=" + ev.HostToken,
 	})
 }
 
@@ -143,6 +166,35 @@ func (a *api) updateEvent(w http.ResponseWriter, r *http.Request) {
 	if err := decodeJSON(r, &body); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid JSON payload")
 		return
+	}
+	// Apply the same rules as createEvent, so an update cannot store an event
+	// that could never have been created.
+	for _, f := range []struct {
+		name string
+		v    *string
+	}{{"title", body.Title}, {"host_name", body.HostName}, {"starts_at", body.StartsAt}} {
+		if f.v == nil {
+			continue
+		}
+		*f.v = strings.TrimSpace(*f.v)
+		if *f.v == "" {
+			writeErr(w, http.StatusBadRequest, f.name+" cannot be empty")
+			return
+		}
+	}
+	for _, v := range []*string{body.Description, body.Location, body.EndsAt} {
+		if v != nil {
+			*v = strings.TrimSpace(*v)
+		}
+	}
+	if body.Capacity != nil {
+		if *body.Capacity < 0 {
+			*body.Capacity = 0
+		}
+		if !validCapacity(*body.Capacity) {
+			writeErr(w, http.StatusBadRequest, "capacity must be between 0 and 10000")
+			return
+		}
 	}
 	if body.Theme != nil {
 		t := validTheme(*body.Theme)
@@ -207,12 +259,7 @@ func (a *api) createRSVP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "name and status (going|maybe|no) are required")
 		return
 	}
-	if body.PlusOnes < 0 {
-		body.PlusOnes = 0
-	}
-	if body.PlusOnes > 10 {
-		body.PlusOnes = 10
-	}
+	body.PlusOnes = clampPlusOnes(body.PlusOnes)
 
 	rsvp, err := a.store.createRSVP(r.Context(), r.PathValue("slug"), rsvpInput{
 		Name: body.Name, Status: body.Status, PlusOnes: body.PlusOnes, Note: strings.TrimSpace(body.Note),
@@ -245,9 +292,7 @@ func (a *api) updateRSVP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "name and status (going|maybe|no) are required")
 		return
 	}
-	if body.PlusOnes < 0 {
-		body.PlusOnes = 0
-	}
+	body.PlusOnes = clampPlusOnes(body.PlusOnes)
 	rsvp, err := a.store.updateRSVP(r.Context(), r.PathValue("editToken"), rsvpInput{
 		Name: body.Name, Status: body.Status, PlusOnes: body.PlusOnes, Note: strings.TrimSpace(body.Note),
 	})

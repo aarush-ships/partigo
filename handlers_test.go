@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func setupTestServer(t *testing.T) http.Handler {
@@ -97,7 +98,9 @@ func TestEventWaitlistPotluckAndICS(t *testing.T) {
 	pRec := doJSON(t, h, "POST", "/api/events/"+slug+"/potluck", map[string]any{
 		"category": "Mains", "title": "Guacamole",
 	}, "")
-	var pItem struct{ Item PotluckItem `json:"item"` }
+	var pItem struct {
+		Item PotluckItem `json:"item"`
+	}
 	_ = json.Unmarshal(pRec.Body.Bytes(), &pItem)
 	c1 := doJSON(t, h, "POST", fmt.Sprintf("/api/potluck/%d/claim", pItem.Item.ID), map[string]any{"name": "Dev"}, "")
 	if c1.Code != http.StatusOK {
@@ -112,5 +115,99 @@ func TestEventWaitlistPotluckAndICS(t *testing.T) {
 	icsRec := doJSON(t, h, "GET", "/api/events/"+slug+"/event.ics", nil, "")
 	if icsRec.Code != http.StatusOK || !strings.Contains(icsRec.Body.String(), "SUMMARY:Roof Taco Night") {
 		t.Fatalf("invalid ICS response: %d %s", icsRec.Code, icsRec.Body.String())
+	}
+}
+
+func createTestEvent(t *testing.T, h http.Handler) (slug, hostToken, hostURL string) {
+	t.Helper()
+	rec := doJSON(t, h, "POST", "/api/events", map[string]any{
+		"title": "Board Games", "host_name": "Aarush", "starts_at": "2026-12-20T18:00:00Z", "capacity": 10,
+	}, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create event: %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Event     Event  `json:"event"`
+		HostToken string `json:"host_token"`
+		HostURL   string `json:"host_url"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	return out.Event.Slug, out.HostToken, out.HostURL
+}
+
+func TestHostTokenNotAcceptedFromQuery(t *testing.T) {
+	h := setupTestServer(t)
+	slug, tok, hostURL := createTestEvent(t, h)
+	if strings.Contains(hostURL, "?host=") || !strings.Contains(hostURL, "#host=") {
+		t.Fatalf("host_url should carry the token in the fragment, got %q", hostURL)
+	}
+	rec := doJSON(t, h, "PATCH", "/api/events/"+slug+"?host="+tok, map[string]any{"title": "Hijacked"}, "")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("query-string host token must be rejected, got %d", rec.Code)
+	}
+	rec = doJSON(t, h, "PATCH", "/api/events/"+slug, map[string]any{"title": "Renamed"}, tok)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("header host token should work, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestUpdateEventValidatesLikeCreate(t *testing.T) {
+	h := setupTestServer(t)
+	slug, tok, _ := createTestEvent(t, h)
+	for _, body := range []map[string]any{
+		{"title": "   "},
+		{"host_name": ""},
+		{"starts_at": ""},
+		{"capacity": 1_000_000},
+	} {
+		if rec := doJSON(t, h, "PATCH", "/api/events/"+slug, body, tok); rec.Code != http.StatusBadRequest {
+			t.Fatalf("update %v: expected 400, got %d", body, rec.Code)
+		}
+	}
+}
+
+func TestUpdateRSVPCapsPlusOnes(t *testing.T) {
+	h := setupTestServer(t)
+	slug, _, _ := createTestEvent(t, h)
+	rec := doJSON(t, h, "POST", "/api/events/"+slug+"/rsvp", map[string]any{"name": "Maya", "status": "maybe"}, "")
+	var created struct {
+		EditToken string `json:"edit_token"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &created)
+	rec = doJSON(t, h, "PUT", "/api/rsvps/"+created.EditToken, map[string]any{"name": "Maya", "status": "maybe", "plus_ones": 500}, "")
+	var updated struct {
+		RSVP RSVP `json:"rsvp"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &updated)
+	if updated.RSVP.PlusOnes != maxPlusOnes {
+		t.Fatalf("plus_ones should be capped at %d on update, got %d", maxPlusOnes, updated.RSVP.PlusOnes)
+	}
+}
+
+func TestWriteLimiter(t *testing.T) {
+	st, err := openDB(filepath.Join(t.TempDir(), "rl.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.close() })
+	lim := newWriteLimiter(2, time.Minute)
+	now := time.Unix(1_800_000_000, 0)
+	lim.now = func() time.Time { return now }
+	h := lim.middleware(newMux(st))
+	body := map[string]any{"title": "x", "host_name": "y", "starts_at": "2026-12-20T18:00:00Z"}
+	for i := 0; i < 2; i++ {
+		if rec := doJSON(t, h, "POST", "/api/events", body, ""); rec.Code != http.StatusCreated {
+			t.Fatalf("write %d: got %d", i, rec.Code)
+		}
+	}
+	if rec := doJSON(t, h, "POST", "/api/events", body, ""); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("third write should be limited, got %d", rec.Code)
+	}
+	if rec := doJSON(t, h, "GET", "/", nil, ""); rec.Code != http.StatusOK {
+		t.Fatalf("reads must not be limited, got %d", rec.Code)
+	}
+	now = now.Add(time.Minute)
+	if rec := doJSON(t, h, "POST", "/api/events", body, ""); rec.Code != http.StatusCreated {
+		t.Fatalf("limit should reset after the window, got %d", rec.Code)
 	}
 }

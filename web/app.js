@@ -1,7 +1,13 @@
 const app = document.getElementById("app");
 const path = location.pathname;
-const params = new URLSearchParams(location.search);
-const hostToken = params.get("host") || "";
+// The host secret lives in the URL fragment (#host=...), which is never sent to the server.
+// Old links used ?host=...; move those into the fragment so the secret stops appearing in
+// server logs, history entries and Referer headers from here on.
+const legacyHost = new URLSearchParams(location.search).get("host");
+if (legacyHost) {
+  history.replaceState(null, "", location.pathname + "#host=" + encodeURIComponent(legacyHost));
+}
+const hostToken = new URLSearchParams(location.hash.slice(1)).get("host") || legacyHost || "";
 
 function esc(s) {
   return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
