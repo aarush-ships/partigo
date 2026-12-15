@@ -118,7 +118,7 @@ async function renderEvent(slug) {
       <ul class="list">
         ${potluck.map((p) => `<li><div><strong>${esc(p.title)}</strong> <span class="note">(${esc(p.category)})</span></div><div>${p.claimed_by ? `<span class="pill going">Claimed by ${esc(p.claimed_by)}</span>` : `<button class="ghost claim-btn" data-id="${p.id}">Claim</button>`}</div></li>`).join("") || "<li class='note'>No dishes listed yet.</li>"}
       </ul>
-      <form id="potluck-form" style="margin-top:14px">
+      <form id="potluck-form" class="mt-14">
         <div class="row">
           <input name="title" required placeholder="Add dish (e.g. Chips & Salsa)">
           <input name="category" placeholder="Category" value="Food">
@@ -136,7 +136,7 @@ async function renderEvent(slug) {
         </div>
         <button type="submit" class="ghost">Post Note</button>
       </form>
-      <ul class="list" style="margin-top:12px">
+      <ul class="list mt-12">
         ${comments.map((c) => `<li><div><strong>${esc(c.author)}:</strong> ${esc(c.body)}</div></li>`).join("") || "<li class='note'>No notes yet.</li>"}
       </ul>
     </section>

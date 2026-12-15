@@ -59,4 +59,6 @@ MIT
 
 ## Rate limiting
 
-State-changing API calls are limited to 60 per minute per client IP. If PartiGo runs behind a reverse proxy that sets `X-Forwarded-For`, start it with `PARTIGO_TRUST_PROXY=1` so the limit applies per visitor instead of to the proxy.
+State-changing API calls are limited to 60 per minute per client IP. If PartiGo runs behind a reverse proxy that sets `X-Forwarded-For`, start it with `PARTIGO_TRUST_PROXY=1` so the limit applies per visitor instead of to the proxy. PartiGo then keys on the right-most `X-Forwarded-For` entry (the one your proxy appended), so make sure exactly one trusted proxy sits in front of it.
+
+Every response carries a strict `Content-Security-Policy` (no inline scripts or styles, `frame-ancestors 'none'`), plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. Guest-supplied text is length-limited (for example titles 200 characters, comments 2,000, RSVP notes 500).

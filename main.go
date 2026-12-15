@@ -58,7 +58,23 @@ func newMux(st *store) http.Handler {
 		files.ServeHTTP(w, r)
 	})
 
-	return mux
+	return securityHeaders(mux)
+}
+
+// contentSecurityPolicy is strict: the UI is one external script and one
+// external stylesheet, with no inline <script>, style="" or on*="" attributes.
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+	"connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func main() {

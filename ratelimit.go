@@ -41,8 +41,16 @@ func newWriteLimiter(limit int, window time.Duration) *writeLimiter {
 
 func (l *writeLimiter) clientIP(r *http.Request) string {
 	if l.trustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			return strings.TrimSpace(strings.Split(xff, ",")[0])
+		// Use the right-most entry: it is the one the trusted proxy appended.
+		// Everything to its left is copied from the client and can be forged.
+		xff := r.Header.Values("X-Forwarded-For")
+		for i := len(xff) - 1; i >= 0; i-- {
+			parts := strings.Split(xff[i], ",")
+			for j := len(parts) - 1; j >= 0; j-- {
+				if ip := strings.TrimSpace(parts[j]); ip != "" {
+					return ip
+				}
+			}
 		}
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
