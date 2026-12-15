@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const maxBodyBytes = 64 << 10
@@ -42,6 +43,34 @@ func decodeJSON(r *http.Request, dst any) error {
 // and proxy logs, browser history and Referer headers.
 func hostTokenFrom(r *http.Request) string {
 	return strings.TrimSpace(r.Header.Get("X-Host-Token"))
+}
+
+// Per-field limits (in characters) for guest-supplied text. Any visitor with
+// the invite link can post, so keep a single request from storing pages of text.
+var fieldLimits = map[string]int{
+	"title": 200, "description": 5000, "location": 300, "host_name": 100,
+	"starts_at": 64, "ends_at": 64, "name": 100, "note": 500,
+	"category": 50, "author": 100, "body": 2000,
+}
+
+// checkLengths returns a 400-ready message for the first field over its limit.
+func checkLengths(fields map[string]string) string {
+	for name, v := range fields {
+		if max, ok := fieldLimits[name]; ok && utf8.RuneCountInString(v) > max {
+			return fmt.Sprintf("%s must be at most %d characters", name, max)
+		}
+	}
+	return ""
+}
+
+func checkLengthPtrs(fields map[string]*string) string {
+	m := map[string]string{}
+	for k, v := range fields {
+		if v != nil {
+			m[k] = *v
+		}
+	}
+	return checkLengths(m)
 }
 
 const (
@@ -93,6 +122,13 @@ func (a *api) createEvent(w http.ResponseWriter, r *http.Request) {
 	body.StartsAt = strings.TrimSpace(body.StartsAt)
 	if body.Title == "" || body.HostName == "" || body.StartsAt == "" {
 		writeErr(w, http.StatusBadRequest, "title, host_name, and starts_at are required")
+		return
+	}
+	if msg := checkLengths(map[string]string{
+		"title": body.Title, "description": body.Description, "location": body.Location,
+		"host_name": body.HostName, "starts_at": body.StartsAt, "ends_at": body.EndsAt,
+	}); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
 	if body.Capacity < 0 {
@@ -187,6 +223,13 @@ func (a *api) updateEvent(w http.ResponseWriter, r *http.Request) {
 			*v = strings.TrimSpace(*v)
 		}
 	}
+	if msg := checkLengthPtrs(map[string]*string{
+		"title": body.Title, "description": body.Description, "location": body.Location,
+		"host_name": body.HostName, "starts_at": body.StartsAt, "ends_at": body.EndsAt,
+	}); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
 	if body.Capacity != nil {
 		if *body.Capacity < 0 {
 			*body.Capacity = 0
@@ -259,6 +302,10 @@ func (a *api) createRSVP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "name and status (going|maybe|no) are required")
 		return
 	}
+	if msg := checkLengths(map[string]string{"name": body.Name, "note": body.Note}); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
 	body.PlusOnes = clampPlusOnes(body.PlusOnes)
 
 	rsvp, err := a.store.createRSVP(r.Context(), r.PathValue("slug"), rsvpInput{
@@ -292,6 +339,10 @@ func (a *api) updateRSVP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "name and status (going|maybe|no) are required")
 		return
 	}
+	if msg := checkLengths(map[string]string{"name": body.Name, "note": body.Note}); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
 	body.PlusOnes = clampPlusOnes(body.PlusOnes)
 	rsvp, err := a.store.updateRSVP(r.Context(), r.PathValue("editToken"), rsvpInput{
 		Name: body.Name, Status: body.Status, PlusOnes: body.PlusOnes, Note: strings.TrimSpace(body.Note),
@@ -320,6 +371,10 @@ func (a *api) createPotluckItem(w http.ResponseWriter, r *http.Request) {
 	body.Category = strings.TrimSpace(body.Category)
 	if body.Title == "" {
 		writeErr(w, http.StatusBadRequest, "title is required")
+		return
+	}
+	if msg := checkLengths(map[string]string{"title": body.Title, "category": body.Category}); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
 	if body.Category == "" {
@@ -359,6 +414,10 @@ func (a *api) claimPotluckItem(w http.ResponseWriter, r *http.Request) {
 	body.Name = strings.TrimSpace(body.Name)
 	if !body.Unclaim && body.Name == "" {
 		writeErr(w, http.StatusBadRequest, "name is required to claim an item")
+		return
+	}
+	if msg := checkLengths(map[string]string{"name": body.Name}); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
 	item, err := a.store.claimPotluckItem(r.Context(), id, body.Name, strings.TrimSpace(body.ClaimToken), hostTokenFrom(r), body.Unclaim)
@@ -418,6 +477,10 @@ func (a *api) createComment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "author and body are required")
 		return
 	}
+	if msg := checkLengths(map[string]string{"author": body.Author, "body": body.Body}); msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
 	c, err := a.store.createComment(r.Context(), r.PathValue("slug"), body.Author, body.Body)
 	if errors.Is(err, errNotFound) {
 		writeErr(w, http.StatusNotFound, "event not found")
@@ -430,9 +493,46 @@ func (a *api) createComment(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"comment": c})
 }
 
+var icsNewlines = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
 func icsEscape(s string) string {
+	// Normalise CR/CRLF first: a bare CR is a line break to many calendar
+	// clients, so leaving it in lets a title inject extra ICS properties.
+	s = icsNewlines.Replace(s)
+	s = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, s)
 	r := strings.NewReplacer("\\", "\\\\", "\n", "\\n", ",", "\\,", ";", "\\;")
 	return r.Replace(s)
+}
+
+// icsFold splits a content line into 75-octet chunks (RFC 5545 section 3.1)
+// without cutting a UTF-8 sequence in half.
+func icsFold(line string) string {
+	const limit = 75
+	if len(line) <= limit {
+		return line
+	}
+	var b strings.Builder
+	width := limit
+	cur := 0
+	for _, r := range line {
+		n := utf8.RuneLen(r)
+		if cur+n > width {
+			b.WriteString("\r\n ")
+			cur = 0
+			width = limit - 1 // continuation lines start with a space
+		}
+		b.WriteRune(r)
+		cur += n
+	}
+	return b.String()
 }
 
 func parseEventTime(raw string) (time.Time, bool) {
@@ -464,7 +564,7 @@ func (a *api) downloadICS(w http.ResponseWriter, r *http.Request) {
 		end = start.Add(2 * time.Hour)
 	}
 
-	ics := strings.Join([]string{
+	lines := []string{
 		"BEGIN:VCALENDAR",
 		"VERSION:2.0",
 		"PRODID:-//PartiGo//Single-Binary RSVP//EN",
@@ -478,8 +578,11 @@ func (a *api) downloadICS(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("DESCRIPTION:%s", icsEscape(ev.Description)),
 		"END:VEVENT",
 		"END:VCALENDAR",
-		"",
-	}, "\r\n")
+	}
+	for i, ln := range lines {
+		lines[i] = icsFold(ln)
+	}
+	ics := strings.Join(append(lines, ""), "\r\n")
 
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.ics"`, ev.Slug))
