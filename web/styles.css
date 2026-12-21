@@ -48,3 +48,6 @@ button.ghost, .btn.ghost { background: transparent; color: var(--ink); border-co
 .list li:last-child { border-bottom: none; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
 .note { font-size: 0.85rem; color: var(--muted); }
+
+.mt-12 { margin-top: 12px; }
+.mt-14 { margin-top: 14px; }
