@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="PartiGo logo">
+  <rect width="512" height="512" rx="112" fill="#FFFFFF"/>
+  <g transform="translate(256 256) scale(1.3) translate(-256 -256)">
+  <path d="M120 176 C120 158 134 144 152 144 H360 C378 144 392 158 392 176 V214 C368 214 350 234 350 256 C350 278 368 298 392 298 V336 C392 354 378 368 360 368 H152 C134 368 120 354 120 336 V298 C144 298 162 278 162 256 C162 234 144 214 120 214 Z" fill="#1D4ED8"/>
+  <path d="M300 168 V188 M300 220 V240 M300 272 V292 M300 324 V344" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round"/>
+  <path d="M202 256 L222 276 L262 228" fill="none" stroke="#FFFFFF" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</svg>
